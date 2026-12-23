@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 env:
-  BASE: fd9d2026
+  BASE: 7d056082e6f0bf45b5cad023a3b49803ee13b49f
   FLAKY_TESTS: keep_retrying
   CC: sccache clang-19
   CXX: sccache clang++-19
@@ -13,6 +13,36 @@ env:
   SCCACHE_IDLE_TIMEOUT: '0'
   CARGO_BUILD_RUSTC_WRAPPER: sccache
 jobs:
+  lint:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          rm benchmark/events/tmp-long-list.js .github/v3a.js
+          make lint-js-build NODE=$(command -v node)
+          node tools/eslint/node_modules/eslint/bin/eslint.js lib/events.js benchmark/events test/parallel/test-event-emitter-once.js test/parallel/test-event-emitter-remove-listeners.js test/parallel/test-events-once.js
+  full:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 20  # Must reach $BASE
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-19 r-base-core r-cran-ggplot2 r-cran-plyr
+          rustup override set 1.88
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.15'
+          allow-prereleases: true
+      - uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba  # v0.0.11
+        with:
+          version: v0.19.0
+      - run: make build-ci -j4 V= CONFIG_FLAGS="--error-on-warn --v8-enable-temporal-support"
+      - run: make test-ci -j1 V= TEST_CI_ARGS="-p actions --measure-flakiness 9"
   build:
     strategy:
       fail-fast: false
@@ -42,6 +72,9 @@ jobs:
           mkdir $RUNNER_TEMP/bin && cp out/Release/node $RUNNER_TEMP/bin/node-main
       - name: Build the change
         run: |
+          cp .github/v3a.js lib/events.js
+          make -j4 V=
+          cp out/Release/node $RUNNER_TEMP/bin/node-emitter-only
           git checkout HEAD -- lib/events.js && touch lib/events.js
           git diff --exit-code HEAD
           make -j4 V=
@@ -60,7 +93,9 @@ jobs:
       fail-fast: false
       matrix:
         new: [node-new, node-main]
-        bench: [ee-once.js events, ee-add-remove events, ee-listen-unique events, ee-once-many events, pipe.js streams]
+        bench: [ee-once.js events, ee-add-remove events, ee-listen-unique events, ee-once-many events, ee-once-many --set listeners=33 events, tmp-long-list events, pipe.js streams]
+        include:
+          - { new: node-emitter-only, bench: ee-once-many events }
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

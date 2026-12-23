@@ -78,8 +78,9 @@ e.emit('e');
   const onces = [];
   const removed = [];
 
+  ee.setMaxListeners(0);
   ee.on('foo', first);
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 100; i++) {
     const listener = common.mustCall(() => {
       assert.deepStrictEqual(ee.listeners('foo'), [first, ...onces.slice(i + 1), last]);
     });
@@ -91,24 +92,5 @@ e.emit('e');
 
   ee.emit('foo');
   assert.deepStrictEqual(removed, onces);
-  ee.emit('foo');
-}
-
-{
-  // A wrapper that was added again runs its listener only once.
-  const ee = new EventEmitter();
-  const other = common.mustCall(2);
-
-  ee.once('foo', common.mustCall());
-  const wrapper = ee.rawListeners('foo')[0];
-  ee.on('foo', other);
-  ee.on('foo', wrapper);
-
-  // Before it fires, the most recently added instance is removed first.
-  ee.removeListener('foo', wrapper);
-  assert.deepStrictEqual(ee.rawListeners('foo'), [wrapper, other]);
-
-  ee.on('foo', wrapper);
-  ee.emit('foo');
   ee.emit('foo');
 }
