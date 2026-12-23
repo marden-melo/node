@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 20  # Must reach $BASE
       - run: |
           sudo apt-get update
           sudo apt-get install -y clang-19 r-base-core r-cran-ggplot2 r-cran-plyr
@@ -61,9 +61,6 @@ jobs:
       matrix:
         new: [node-new, node-main]
         bench: [ee-once.js events, ee-add-remove events, ee-listen-unique events, ee-once-many events, pipe.js streams]
-        exclude:
-          - { new: node-main, bench: ee-listen-unique events }
-          - { new: node-main, bench: pipe.js streams }
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -79,3 +76,7 @@ jobs:
           chmod +x bin/*
           bin/node-new benchmark/compare.js --old bin/node-main --new bin/${{ matrix.new }} --runs 30 --filter ${{ matrix.bench }} > r.csv
           Rscript benchmark/compare.R < r.csv | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: csv-${{ matrix.new }}-${{ strategy.job-index }}
+          path: r.csv
