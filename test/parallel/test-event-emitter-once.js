@@ -68,3 +68,29 @@ e.emit('e');
     EventEmitter.prototype.emit.apply(ee, args);
   }
 }
+
+{
+  // Every once() listener is removed right before it runs. The ones that stay,
+  // before and after them, keep their order.
+  const ee = new EventEmitter();
+  const first = common.mustCall(2);
+  const last = common.mustCall(2);
+  const onces = [];
+  const removed = [];
+
+  ee.setMaxListeners(0);
+  ee.on('foo', first);
+  for (let i = 0; i < 100; i++) {
+    const listener = common.mustCall(() => {
+      assert.deepStrictEqual(ee.listeners('foo'), [first, ...onces.slice(i + 1), last]);
+    });
+    onces.push(listener);
+    ee.once('foo', listener);
+  }
+  ee.on('foo', last);
+  ee.on('removeListener', (name, listener) => removed.push(listener));
+
+  ee.emit('foo');
+  assert.deepStrictEqual(removed, onces);
+  ee.emit('foo');
+}
